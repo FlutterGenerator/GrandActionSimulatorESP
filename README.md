@@ -3,8 +3,8 @@
 
 [![License Info](https://img.shields.io/badge/License-GPL--3.0-blue.svg?style=flat-square)](https://github.com/FlutterGenerator/GrandActionSimulatorESP/blob/master/LICENSE)
 
-# Grand Action Simulator Version: (172) – 1.8.3
-**Google Play Release Date:** Dec 3, 2024
+# Grand Action Simulator Version: (181) – 1.8.1
+**Google Play Release Date:** October 30, 2026
 
 ![](img.jpg)
 
