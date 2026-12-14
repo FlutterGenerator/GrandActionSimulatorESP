@@ -25,6 +25,7 @@
 #include "Includes/MonoString.h"
 #include "Includes/Strings.h"
 #include "KittyMemory/MemoryPatch.h"
+#include "And64InlineHook/And64InlineHook.hpp"
 
 #include "Menu.h"
 
