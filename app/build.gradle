@@ -13,20 +13,18 @@ android {
         versionCode 1
         versionName "2.9"
         ndk {
-            abiFilters 'armeabi-v7a', 'x86'
+            abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
         }
         signingConfig signingConfigs.debug
     }
     buildTypes {
         release {
-            // Enables code-related app optimization.
-            minifyEnabled true
-
-            // Enables resource shrinking.
-            shrinkResources true
+            shrinkResources false
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         debug {
+            shrinkResources false
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
