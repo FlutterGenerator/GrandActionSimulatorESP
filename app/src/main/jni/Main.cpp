@@ -54,22 +54,31 @@ struct My_Patches {
 
 void DrawESP(NepEsp esp, int screenWidth, int screenHeight) {
 
-    if (ESP) {
+    // FIX: espManager == NULL, пока не создан (раньше краш при включении ESP до загрузки игры),
+    // и нулевой размер канваса.
+    if (ESP && espManager != NULL && OffsetsReady() && screenWidth > 0 && screenHeight > 0) {
 
-        if (espManager->enemies->empty()) {
+        // FIX: работаем с потокобезопасной копией списка (хук Update пишет в него из другого потока)
+        std::vector<void *> players = espManager->snapshot();
+        if (players.empty()) {
             return;
         }
 
-        for (int i = 0; i < espManager->enemies->size(); i++) {
+        // FIX: камера берётся один раз за кадр, а не для каждого врага
+        void *Cam = get_camera();
+        if (Cam == NULL) {
+            return;
+        }
 
-            void *Player = (*espManager->enemies)[i]->object;
+        for (size_t i = 0; i < players.size(); i++) {
+
+            void *Player = players[i];
             if (PlayerAlive(Player)) {
 
                 Rect rect;
 
                 Vector3 PlayerPos = GetPlayerLocation(Player);
 
-                void *Cam = get_camera();
                 Vector3 PosNew = {0.f, 0.f, 0.f};
                 PosNew = WorldToScreenPoint(Cam, PlayerPos);
 
@@ -85,17 +94,20 @@ void DrawESP(NepEsp esp, int screenWidth, int screenHeight) {
                 Vector3 BoxPosNew = {0.f, 0.f, 0.f};
                 BoxPosNew = WorldToScreenPoint(Cam, Origin);
 
+                // FIX: abs() от float мог превратиться в целочисленный abs() и обнулять высоту
                 float Hight =
-                        abs(BoxPosNew.y - PosNew.y) * (ps2 / ps), Width = Hight * 0.6f;
+                        fabsf(BoxPosNew.y - PosNew.y) * (ps2 / ps), Width = Hight * 0.6f;
 
                 rect = Rect(BoxPosNew.x - Width / 2.f,
                             screenHeight - BoxPosNew.y,
                             Width, Hight
                 );
 
-                Vector2 DrawFromTop = Vector2(screenWidth / 2, screenHeight / 0);
+                // FIX: было `screenHeight / 0` - целочисленное деление на ноль (UB, компилятор
+                // мог выкинуть код). "Сверху" - это y = 0, "снизу" - y = screenHeight.
+                Vector2 DrawFromTop = Vector2(screenWidth / 2, 0);
                 Vector2 DrawFromCenter = Vector2(screenWidth / 2, screenHeight / 2);
-                Vector2 DrawFromBottom = Vector2(screenWidth / 2, screenHeight / 1);
+                Vector2 DrawFromBottom = Vector2(screenWidth / 2, screenHeight);
 
                 Vector2 DrawTo = Vector2((screenWidth - (screenWidth - PosNew.x)) + 5,
                                          (screenHeight - PosNew.y - 10.0f));
@@ -126,6 +138,7 @@ void DrawESP(NepEsp esp, int screenWidth, int screenHeight) {
                     */
 
             } else {
+                // индекс не нужно корректировать: мы идём по копии списка
                 espManager->removeEnemyGivenObject(Player);
             }
         }
@@ -150,14 +163,15 @@ void *enemyPlayer = NULL;
 void (*update)(void *player);
 
 void _update(void *player) {
-    if (player != NULL) {
-        update(player);
-        enemyPlayer = player;
+    // FIX: раньше при player == NULL всё равно вызывался tryAddEnemy(NULL) (проверялся
+    // enemyPlayer, а не player), а espManager мог быть ещё NULL.
+    if (player == NULL) {
+        return;
     }
-    if (ESP) {
-        if (enemyPlayer) {
-            espManager->tryAddEnemy(player);
-        }
+    update(player);
+    enemyPlayer = player;
+    if (ESP && espManager != NULL) {
+        espManager->tryAddEnemy(player);
     }
 }
 
@@ -173,11 +187,16 @@ void _ondestroy(void *player) {
 
 void *hack_thread(void *) {
     ProcMap il2cppMap;
+    // FIX: раньше условие `!valid && mlovinit()` выходило из цикла, как только mlovinit()
+    // возвращал false (libGLESv2 не открылась) - даже если libil2cpp ещё не загружена.
     do {
         il2cppMap = KittyMemory::getLibraryMap("libil2cpp.so");
         sleep(1);
-    } while (!il2cppMap.isValid() && mlovinit());
-    espManager = new ESPManager();
+    } while (!il2cppMap.isValid());
+    while (!mlovinit()) {
+        sleep(1);
+    }
+    // espManager теперь создаётся в lib_main() до старта потока (см. ниже)
     setShader("_OFF");
     LogShaders();
     Wallhack();
@@ -187,8 +206,11 @@ void *hack_thread(void *) {
     } while (!isLibraryLoaded(targetLibName)); //dont forget to change this, if you change your lib
 
     // Offset you want Target object of your Esp public class DestroyGameObject : MonoBehaviour private void Update() { }
-    MSHookFunction((void *) getAbsoluteAddress("libil2cpp.so", 0x1512A00), (void *) &_update,
-                   (void **) &update);
+    // Offset берётся под текущую архитектуру (см. Offset:: в ESP/Hooks.h)
+    if (OffsetsReady()) {
+        MSHookFunction((void *) getAbsoluteAddress("libil2cpp.so", Offset::_update),
+                       (void *) &_update, (void **) &update);
+    }
 
     // Offset to Fix the Crash Problem
     // MSHookFunction((void *) getAbsoluteAddress("libil2cpp.so", 0x000000), (void *) &_ondestroy, (void **) &ondestroy);
@@ -217,7 +239,7 @@ Java_uk_lgl_modmenu_FloatingModMenuService_getFeatureList(JNIEnv *env, jobject c
             OBFUSCATE("11_CollapseAdd_SeekBar_Color Red_0_255"), //11 Case
             OBFUSCATE("12_CollapseAdd_SeekBar_Color Green_0_255"), //12 Case
             OBFUSCATE("13_CollapseAdd_SeekBar_Color Blue_0_255"), //13 Case
-            OBFUSCATE("14_CollapseAdd_Spinner_Select Chams Shader_None (Default),Shader 1,Shader 2,Shader 3,Shader 4,Shader 5,Shader 6,Shader 7,Shader 8,Shader 9,Shader 10,Shader 11,Shader 12,Shader 13,Shader 14,Shader 15, Shader 16, Shader 17, Shader 18, Shader 19"),
+            OBFUSCATE("14_CollapseAdd_Spinner_Select Chams Shader_None (Default),Shader 1,Shader 2,Shader 3,Shader 4,Shader 5,Shader 6,Shader 7,Shader 8,Shader 9,Shader 10,Shader 11,Shader 12,Shader 13,Shader 14,Shader 15,Shader 16,Shader 17,Shader 18,Shader 19"),
     };
     int Total_Feature = (sizeof features / sizeof features[0]);
     ret = (jobjectArray)
@@ -253,39 +275,34 @@ Java_uk_lgl_modmenu_Preferences_Changes(JNIEnv *env, jclass clazz, jobject obj,
             patches.setLinePosition = value;
             break;
 
+        // FIX (cases 5-9): раньше Set*() вызывался только при включении (`if (chams) ...`),
+        // поэтому снятие галочки ничего не выключало - чамсы горели до перезапуска игры.
         case 5:
             chams = boolean;
-            if (chams) {
-                SetWallhack(boolean);
-            }
+            SetWallhack(boolean);
             break;
 
         case 6:
             wireframe = boolean;
-            if (wireframe) {
-                SetWallhackW(boolean);
-            }
+            SetWallhackW(boolean);
             break;
 
         case 7:
             glow = boolean;
-            if (glow) {
-                SetWallhackG(boolean);
-            }
+            SetWallhackG(boolean);
             break;
 
         case 8:
             outline = boolean;
-            if (outline) {
-                SetWallhackO(boolean);
-            }
+            SetWallhackO(boolean);
             break;
 
         case 9:
+            // FIX: Chams.h рисует радугу только если включены ОБА флага (enableRainbow &&
+            // enableRainbow1), а здесь ставился только Rainbow1 -> радуга не работала.
             rainbow = boolean;
-            if (rainbow) {
-                SetRainbow1(boolean);
-            }
+            SetRainbow(boolean);
+            SetRainbow1(boolean);
             break;
 
         case 10:
@@ -374,6 +391,9 @@ Java_uk_lgl_modmenu_Preferences_Changes(JNIEnv *env, jclass clazz, jobject obj,
 
 __attribute__((constructor))
 void lib_main() {
+    // FIX: менеджер создаётся до запуска потока и до любых JNI-вызовов, поэтому UI-поток
+    // никогда не увидит недоконструированный объект.
+    espManager = new ESPManager();
     pthread_t ptid;
     pthread_create(&ptid, NULL, hack_thread, NULL);
 }

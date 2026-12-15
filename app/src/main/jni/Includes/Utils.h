@@ -67,6 +67,7 @@ bool isLibraryLoaded(const char *libraryName) {
             std::string a = line;
             if (strstr(line, libraryName)) {
                 isGameLibLoaded = true;
+                fclose(fp); // FIX: файловый дескриптор не закрывался при return true
                 return true;
             }
         }

@@ -26,11 +26,16 @@ public:
         return (_env != nullptr && _cvsView != nullptr && _cvs != nullptr);
     }
 
+    // FIX (getWidth/getHeight/Draw*): локальные JNI-ссылки (GetObjectClass/NewStringUTF)
+    // не освобождались. За один кадр их набиралось > 512 при большом числе целей ->
+    // "local reference table overflow" и краш. Теперь каждая ссылка удаляется.
     int getWidth() const {
         if (isValid()) {
             jclass canvas = _env->GetObjectClass(_cvs);
             jmethodID width = _env->GetMethodID(canvas, "getWidth", "()I");
-            return _env->CallIntMethod(_cvs, width);
+            int result = _env->CallIntMethod(_cvs, width);
+            _env->DeleteLocalRef(canvas);
+            return result;
         }
         return 0;
     }
@@ -38,8 +43,10 @@ public:
     int getHeight() const {
         if (isValid()) {
             jclass canvas = _env->GetObjectClass(_cvs);
-            jmethodID width = _env->GetMethodID(canvas, "getHeight", "()I");
-            return _env->CallIntMethod(_cvs, width);
+            jmethodID height = _env->GetMethodID(canvas, "getHeight", "()I");
+            int result = _env->CallIntMethod(_cvs, height);
+            _env->DeleteLocalRef(canvas);
+            return result;
         }
         return 0;
     }
@@ -53,6 +60,7 @@ public:
                                  (int) color.g, (int) color.b,
                                  thickness,
                                  start.X, start.Y, end.X, end.Y);
+            _env->DeleteLocalRef(canvasView);
         }
     }
 
@@ -61,9 +69,12 @@ public:
             jclass canvasView = _env->GetObjectClass(_cvsView);
             jmethodID drawtext = _env->GetMethodID(canvasView, "DrawText",
                                                    "(Landroid/graphics/Canvas;IIIILjava/lang/String;FFF)V");
+            jstring jtxt = _env->NewStringUTF(txt);
             _env->CallVoidMethod(_cvsView, drawtext, _cvs, (int) color.a, (int) color.r,
                                  (int) color.g, (int) color.b,
-                                 _env->NewStringUTF(txt), pos.X, pos.Y, size);
+                                 jtxt, pos.X, pos.Y, size);
+            _env->DeleteLocalRef(jtxt);
+            _env->DeleteLocalRef(canvasView);
         }
     }
 
@@ -74,6 +85,7 @@ public:
                                                            "(Landroid/graphics/Canvas;IIIIFFF)V");
             _env->CallVoidMethod(_cvsView, drawfilledcircle, _cvs, (int) color.a, (int) color.r,
                                  (int) color.g, (int) color.b, pos.X, pos.Y, radius);
+            _env->DeleteLocalRef(canvasView);
         }
     }
 

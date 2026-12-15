@@ -17,6 +17,7 @@ public class ESPView extends View implements Runnable {
     Paint mFilledPaint;
     Paint mTextPaint;
     Thread mThread;
+    private volatile boolean running = true;
     int FPS = 60;
     long sleepTime;
     Date time;
@@ -43,17 +44,24 @@ public class ESPView extends View implements Runnable {
         }
     }
 
+    // FIX: поток перерисовки раньше нельзя было остановить: после InterruptedException флаг
+    // прерывания сбрасывался, цикл продолжался, а Log.e(..., null) мог упасть с NPE.
+    public void stop() {
+        running = false;
+        if (mThread != null) mThread.interrupt();
+    }
+
     @Override
     public void run() {
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-        while (mThread.isAlive() && !mThread.isInterrupted()) {
+        while (running && mThread.isAlive() && !mThread.isInterrupted()) {
             try {
                 long t1 = System.currentTimeMillis();
                 postInvalidate();
                 long td = System.currentTimeMillis() - t1;
                 Thread.sleep(Math.max(Math.min(0, sleepTime - td), sleepTime));
             } catch (InterruptedException it) {
-                Log.e("OverlayThread", it.getMessage());
+                break;
             }
         }
     }

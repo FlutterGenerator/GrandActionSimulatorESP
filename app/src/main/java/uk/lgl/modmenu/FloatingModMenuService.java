@@ -173,14 +173,20 @@ public class FloatingModMenuService extends Service {
         DrawCanvas();
         startAnimation();
         // Create a handler for this Class
-        final Handler handler = new Handler();
-        handler.post(new Runnable() {
+        // FIX: handler хранится в поле и останавливается в onDestroy (раньше работал вечно)
+        statusHandler = new Handler();
+        statusRunnable = new Runnable() {
             public void run() {
                 Thread();
-                handler.postDelayed(this, 1000);
+                statusHandler.postDelayed(this, 1000);
             }
-        });
+        };
+        statusHandler.post(statusRunnable);
     }
+
+    private Handler statusHandler;
+    private Runnable statusRunnable;
+    private ValueAnimator bgAnimator;
 
     private void DrawCanvas() {
         /*
@@ -205,11 +211,16 @@ public class FloatingModMenuService extends Service {
                 WindowManager.LayoutParams.MATCH_PARENT,
                 this.getLayoutType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL |
-                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE |
+                        // FIX: оверлей растягивается на весь физический экран (без статус-бара/вырезов)
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN |
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
         layoutParams.gravity = Gravity.TOP | Gravity.START;
         this.espParams.x = 0;
-        this.espParams.y = 100;
+        // FIX: было y = 100 - окно ESP было сдвинуто на 100px вниз, и все линии/боксы
+        // рисовались со смещением относительно игры.
+        this.espParams.y = 0;
         this.mWindowManager.addView((View) this.overlayView, (ViewGroup.LayoutParams) this.espParams);
     }
 
@@ -1127,7 +1138,12 @@ public class FloatingModMenuService extends Service {
         }
 
         int index = Preferences.loadPrefInt(featName, featNum);
-        if (index > 0) { // Preventing it to get an index less than 1. below 1 = null = crash
+        // FIX: раньше при index == 0 ни одна кнопка не была выбрана (хотя в нативе линия
+        // по умолчанию "Top"), а index за пределами списка давал NPE/ClassCastException.
+        if (index < 0 || index >= radioGroup.getChildCount()) {
+            index = 0;
+        }
+        if (radioGroup.getChildCount() > 0) {
             ((RadioButton) radioGroup.getChildAt(index)).setChecked(true);
         }
 
@@ -1244,24 +1260,33 @@ public class FloatingModMenuService extends Service {
         });
 
         animator.start();
+        bgAnimator = animator;
     }
 
     float setVol = 0.0f;
     boolean delayed;
 
     public void playSound(Uri uri) {
+        if (setVol <= 0.0f) return; // звук выключен - не создаём MediaPlayer зря
         if (EnableSounds()) {
             if (!delayed) {
                 delayed = true;
                 if (FXPlayer != null) {
-                    FXPlayer.stop();
+                    try {
+                        FXPlayer.stop();
+                    } catch (IllegalStateException ignored) {
+                    }
                     FXPlayer.release();
+                    FXPlayer = null;
                 }
                 FXPlayer = MediaPlayer.create(this, uri);
-                if (FXPlayer != null)
+                // FIX: MediaPlayer.create() возвращает null, если файла нет (например
+                // cacheDir == null) - start() вне проверки приводил к NullPointerException.
+                if (FXPlayer != null) {
                     // Volume reduced so sounds are not too loud
                     FXPlayer.setVolume(setVol, setVol);
-                FXPlayer.start();
+                    FXPlayer.start();
+                }
                 Handler handler = new Handler();
                 handler.postDelayed(new Runnable() {
                     @Override
@@ -1302,8 +1327,31 @@ public class FloatingModMenuService extends Service {
     // Destroy our View
     public void onDestroy() {
         super.onDestroy();
+        // FIX: останавливаем всё, что запускали в onCreate
+        if (statusHandler != null && statusRunnable != null) {
+            statusHandler.removeCallbacks(statusRunnable);
+        }
+        if (bgAnimator != null) {
+            bgAnimator.cancel();
+        }
+        if (FXPlayer != null) {
+            FXPlayer.release();
+            FXPlayer = null;
+        }
         if (rootFrame != null) {
-            mWindowManager.removeView(rootFrame);
+            try {
+                mWindowManager.removeView(rootFrame);
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        // FIX: ESP-оверлей раньше НЕ удалялся: после "Menu service killed" он оставался
+        // поверх игры, а его поток перерисовки работал бесконечно.
+        if (overlayView != null) {
+            overlayView.stop();
+            try {
+                mWindowManager.removeView(overlayView);
+            } catch (IllegalArgumentException ignored) {
+            }
         }
     }
 
@@ -1322,10 +1370,13 @@ public class FloatingModMenuService extends Service {
         if (rootFrame == null) {
             return;
         }
+        // FIX: ESP-оверлей прятался не вместе с меню - рамки оставались поверх других приложений
         if (isNotInGame()) {
             rootFrame.setVisibility(View.INVISIBLE);
+            if (overlayView != null) overlayView.setVisibility(View.INVISIBLE);
         } else {
             rootFrame.setVisibility(View.VISIBLE);
+            if (overlayView != null) overlayView.setVisibility(View.VISIBLE);
         }
     }
 

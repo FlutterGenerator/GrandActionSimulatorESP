@@ -131,6 +131,9 @@ void (*old_glDrawElements)(GLenum mode, GLsizei count, GLenum type, const void *
 void new_glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices) {
     old_glDrawElements(mode, count, type, indices);
     if (mode != GL_TRIANGLES || count < 1000) return;
+    // FIX: если хук glGetUniformLocation не встал (dlsym не нашёл), old_* == NULL
+    // и вызов ниже убивал игру на первом же большом меше.
+    if (old_glGetUniformLocation == NULL || getShader() == NULL) return;
     {
         GLint currProgram;
         glGetIntegerv(GL_CURRENT_PROGRAM, &currProgram);

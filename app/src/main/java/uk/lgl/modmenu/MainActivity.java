@@ -50,6 +50,8 @@ public class MainActivity extends Activity {
     }
 
     public static void Start(final Context context) {
+        // FIX: cacheDir задаётся до проверки разрешения (раньше мог остаться null -> "nullBack.ogg")
+        cacheDir = context.getCacheDir().getPath() + "/";
         if (!Settings.canDrawOverlays(context)) {
             context.startActivity(new Intent("android.settings.action.MANAGE_OVERLAY_PERMISSION",
                     Uri.parse("package:" + context.getPackageName())));
@@ -60,7 +62,6 @@ public class MainActivity extends Activity {
             final Handler handler = new Handler();
             handler.postDelayed(() -> context.startService(new Intent(context, FloatingModMenuService.class)), 500);
         }
-        cacheDir = context.getCacheDir().getPath() + "/";
 
         writeToFile("OpenMenu.ogg", Sounds.OpenMenu());
         writeToFile("Back.ogg", Sounds.Back());
@@ -80,7 +81,8 @@ public class MainActivity extends Activity {
             fos.write(decode);
             fos.close();
         } catch (Exception e) {
-            Log.e(TAG, Objects.requireNonNull(e.getMessage()));
+            // FIX: getMessage() может быть null -> requireNonNull кидал NPE прямо в обработчике ошибки
+            Log.e(TAG, String.valueOf(e));
         }
     }
 }
