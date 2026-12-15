@@ -187,7 +187,7 @@ void *hack_thread(void *) {
     } while (!isLibraryLoaded(targetLibName)); //dont forget to change this, if you change your lib
 
     // Offset you want Target object of your Esp public class DestroyGameObject : MonoBehaviour private void Update() { }
-    MSHookFunction((void *) getAbsoluteAddress("libil2cpp.so", 0x13C1C78), (void *) &_update,
+    MSHookFunction((void *) getAbsoluteAddress("libil2cpp.so", 0x1512A00), (void *) &_update,
                    (void **) &update);
 
     // Offset to Fix the Crash Problem
