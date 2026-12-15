@@ -31,7 +31,7 @@ void setText(JNIEnv *env, jobject obj, const char *text) {
 extern "C" {
 JNIEXPORT void JNICALL
 Java_uk_lgl_modmenu_FloatingModMenuService_setTitleText(JNIEnv *env, jobject thiz, jobject obj) {
-    setText(env, obj, OBFUSCATE("<b>Grand Action Simulator 1.8.3</b>"));
+    setText(env, obj, OBFUSCATE("<b>Grand Action Simulator 1.8.1</b>"));
 
     titleValid = true;
 }
