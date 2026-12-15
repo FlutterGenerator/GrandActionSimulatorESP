@@ -1,11 +1,11 @@
 namespace Offset {
     enum {
 
-        _position = 0x341C610, // Transform -- get_position_injected
-        _transform = 0x340AA04, // Component -- get_transform
-        _main = 0x33BD668, // Camera -- get_main
-        _worldtoscreenpoint = 0x33BCE4C, // Camera -- worldtoscreenpoint_injected
-        _dead = 0x1227F28 // public bool Dead() { }
+        _position = 0x35E725C, // Transform -- get_position_injected
+        _transform = 0x35D4E6C, // Component -- get_transform
+        _main = 0x3587EBC, // Camera -- get_main
+        _worldtoscreenpoint = 0x35876A0, // Camera -- worldtoscreenpoint_injected
+        _dead = 0x120D760 // public bool Dead() { }
 
     };
 }
