@@ -6,8 +6,9 @@
 #include <GLES3/gl31.h>
 #include <GLES3/gl32.h>
 #include <dlfcn.h>
-#include <Substrate/SubstrateHook.h>
-#include <Substrate/CydiaSubstrate.h>
+#include "../Substrate/SubstrateHook.h"
+#include "../Substrate/CydiaSubstrate.h"
+#include "../And64InlineHook/And64InlineHook.hpp"
 
 static void *handle;
 static const char *shaderName;
@@ -131,9 +132,6 @@ void (*old_glDrawElements)(GLenum mode, GLsizei count, GLenum type, const void *
 void new_glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices) {
     old_glDrawElements(mode, count, type, indices);
     if (mode != GL_TRIANGLES || count < 1000) return;
-    // FIX: если хук glGetUniformLocation не встал (dlsym не нашёл), old_* == NULL
-    // и вызов ниже убивал игру на первом же большом меше.
-    if (old_glGetUniformLocation == NULL || getShader() == NULL) return;
     {
         GLint currProgram;
         glGetIntegerv(GL_CURRENT_PROGRAM, &currProgram);
@@ -274,27 +272,47 @@ bool mlovinit() {
 }
 
 void LogShaders() {
-    auto p_glGetUniformLocation = (const void *(*)(...)) dlsym(handle, "glGetUniformLocation");
-    const char *dlsym_error = dlerror();
-    if (dlsym_error) {
+    void *p_glGetUniformLocation =
+        dlsym(handle, "glGetUniformLocation");
+
+    if (!p_glGetUniformLocation)
         return;
-    } else {
-        MSHookFunction(reinterpret_cast<void *>(p_glGetUniformLocation),
-                       reinterpret_cast<void *>(new_glGetUniformLocation),
-                       reinterpret_cast<void **>(&old_glGetUniformLocation));
-    }
+
+#if defined(__aarch64__)
+    A64HookFunction(
+        p_glGetUniformLocation,
+        (void *)new_glGetUniformLocation,
+        (void **)&old_glGetUniformLocation
+    );
+#else
+    MSHookFunction(
+        p_glGetUniformLocation,
+        (void *)new_glGetUniformLocation,
+        (void **)&old_glGetUniformLocation
+    );
+#endif
 }
 
 void Wallhack() {
-    auto p_glDrawElements = (const void *(*)(...)) dlsym(handle, "glDrawElements");
-    const char *dlsym_error = dlerror();
-    if (dlsym_error) {
+    void *p_glDrawElements =
+        dlsym(handle, "glDrawElements");
+
+    if (!p_glDrawElements)
         return;
-    } else {
-        MSHookFunction(reinterpret_cast<void *>(p_glDrawElements),
-                       reinterpret_cast<void *>(new_glDrawElements),
-                       reinterpret_cast<void **>(&old_glDrawElements));
-    }
+
+#if defined(__aarch64__)
+    A64HookFunction(
+        p_glDrawElements,
+        (void *)new_glDrawElements,
+        (void **)&old_glDrawElements
+    );
+#else
+    MSHookFunction(
+        p_glDrawElements,
+        (void *)new_glDrawElements,
+        (void **)&old_glDrawElements
+    );
+#endif
 }
 
 

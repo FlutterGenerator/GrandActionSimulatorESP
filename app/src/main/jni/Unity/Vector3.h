@@ -1,3 +1,6 @@
+#pragma once
+#include <cstdint>
+
 class Vector3 {
 public:
     float x;

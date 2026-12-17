@@ -83,7 +83,18 @@ Java_uk_lgl_modmenu_FloatingModMenuService_settingsList(JNIEnv *env, jobject act
     jobjectArray ret;
 
     const char *features[] = {
-            "-3_Toggle_Auto size vertically",
+    OBFUSCATE("Category_Settings"),
+            OBFUSCATE("-1_Toggle_Save feature preferences"), //-1 is checked on Preferences.java
+            OBFUSCATE("-3_Toggle_Auto size vertically"),
+            OBFUSCATE("Category_Logcat"),
+            OBFUSCATE("RichTextView_Save logcat if a bug occured and sent it to the modder. Clear logcat and reproduce bug again if the log file is too large"),
+            OBFUSCATE("RichTextView_<small>Saving logcat does not need file permission. Logcat location:"
+                            "<br/>Android 11: /storage/emulated/0/Documents/"
+                            "<br/>Android 10 and below: /storage/emulated/0/Android/data/(package name)/files/Mod Menu</small>"),
+            OBFUSCATE("-4_Button_Save logcat to file"),
+            OBFUSCATE("-5_Button_Clear logcat"),
+            OBFUSCATE("Category_Menu"),
+            OBFUSCATE("-6_Button_<font color='red'>Close settings</font>"),
             "-1000_Toggle_True_Color Animation",
             "-2000_Toggle_Sounds",
             "-6_Button_<font color='red'>Close settings</font>",

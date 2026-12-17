@@ -1,6 +1,5 @@
 #include <list>
 #include <vector>
-#include <string>
 #include <string.h>
 #include <pthread.h>
 #include <cstring>
@@ -8,6 +7,14 @@
 #include <unistd.h>
 #include <fstream>
 #include <iostream>
+#include <dlfcn.h>
+#include "Includes/Logger.h"
+#include "Includes/obfuscate.h"
+#include "Includes/Utils.h"
+#include "Includes/Chams.h"
+#include "Includes/MonoString.h"
+#include "Includes/Strings.h"
+
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
 #include <GLES3/gl3.h>
@@ -18,133 +25,71 @@
 #include "Unity/Rect.h"
 #include "Unity/Color.h"
 #include "Unity/Quaternion.h"
-#include "Includes/Logger.h"
-#include "Includes/obfuscate.h"
-#include "Includes/Utils.h"
-#include "Includes/Chams.h"
-#include "Includes/MonoString.h"
-#include "Includes/Strings.h"
+
 #include "KittyMemory/MemoryPatch.h"
 #include "And64InlineHook/And64InlineHook.hpp"
-
 #include "Menu.h"
 
-#include "ESP/Hooks.h"
 #include "ESP/Drawing.h"
-#include "ESP/ESPManager.h"
 
-ESPManager *espManager;
 NepEsp es;
-
-#include <Substrate/SubstrateHook.h>
-#include <Substrate/CydiaSubstrate.h>
 
 //Target lib here
 #define targetLibName OBFUSCATE("libil2cpp.so")
 
+#include "Includes/Macros.h"
+#include "ESP/Tracker.h"
+
+
+Color color = Color::White();
+
+// fancy struct for patches for kittyMemory
+struct My_Patches {
+    // let's assume we have patches for these functions for whatever game
+    // like show in miniMap boolean function
+    MemoryPatch godMode;
+    int setLinePosition = 0;
+    // etc...
+} hexPatches;
+
 bool ESP, ESPLine, ESPBox;
 bool chams, wireframe, glow, outline, rainbow = false;
 float width = 1.0f;
-Color color = Color::White();
-
-struct My_Patches {
-    MemoryPatch godMode;
-    int setLinePosition = 0;
-} patches;
 
 void DrawESP(NepEsp esp, int screenWidth, int screenHeight) {
+    if (!ESP) return;
 
-    // FIX: espManager == NULL, пока не создан (раньше краш при включении ESP до загрузки игры),
-    // и нулевой размер канваса.
-    if (ESP && espManager != NULL && OffsetsReady() && screenWidth > 0 && screenHeight > 0) {
+    // Unity functions are not called here: this is the Android UI thread
+    Target copy[MAX_TARGETS];
+    pthread_mutex_lock(&targetsLock);
+    memcpy(copy, targets, sizeof(copy));
+    pthread_mutex_unlock(&targetsLock);
 
-        // FIX: работаем с потокобезопасной копией списка (хук Update пишет в него из другого потока)
-        std::vector<void *> players = espManager->snapshot();
-        if (players.empty()) {
-            return;
+    long long now = nowMs();
+    for (int i = 0; i < MAX_TARGETS; i++) {
+        Target &t = copy[i];
+        // stale entry = enemy disabled or returned to a pool
+        if (!t.object || !t.visible || now - t.time > 300) continue;
+        if (t.screenW <= 0 || t.screenH <= 0) continue;
+
+        float sx = screenWidth / t.screenW;
+        float sy = screenHeight / t.screenH;
+        float x = t.x * sx;
+        float top = screenHeight - t.headY * sy;
+        float bottom = screenHeight - t.feetY * sy;
+        float h = fabsf(bottom - top);
+        float w = h * 0.5f;
+
+        if (ESPLine) {
+            float fromY = hexPatches.setLinePosition == 0 ? 0.0f
+                        : hexPatches.setLinePosition == 1 ? screenHeight / 2.0f
+                        : (float) screenHeight;
+            esp.DrawLine(color, width, Vector2(screenWidth / 2.0f, fromY), Vector2(x, bottom));
         }
-
-        // FIX: камера берётся один раз за кадр, а не для каждого врага
-        void *Cam = get_camera();
-        if (Cam == NULL) {
-            return;
+        if (ESPBox) {
+            esp.DrawBox(color, width, Rect(x - w / 2.0f, top, w, h));
         }
-
-        for (size_t i = 0; i < players.size(); i++) {
-
-            void *Player = players[i];
-            if (PlayerAlive(Player)) {
-
-                Rect rect;
-
-                Vector3 PlayerPos = GetPlayerLocation(Player);
-
-                Vector3 PosNew = {0.f, 0.f, 0.f};
-                PosNew = WorldToScreenPoint(Cam, PlayerPos);
-
-                if (PosNew.z < 1.f) continue;
-
-                Vector3 Origin;
-                Origin = PlayerPos;
-                Origin.y += 0.7f;
-                float ps = 10 * 0.1;
-                float ps2 = 10 * 0.1;
-                Origin.y += ps;
-
-                Vector3 BoxPosNew = {0.f, 0.f, 0.f};
-                BoxPosNew = WorldToScreenPoint(Cam, Origin);
-
-                // FIX: abs() от float мог превратиться в целочисленный abs() и обнулять высоту
-                float Hight =
-                        fabsf(BoxPosNew.y - PosNew.y) * (ps2 / ps), Width = Hight * 0.6f;
-
-                rect = Rect(BoxPosNew.x - Width / 2.f,
-                            screenHeight - BoxPosNew.y,
-                            Width, Hight
-                );
-
-                // FIX: было `screenHeight / 0` - целочисленное деление на ноль (UB, компилятор
-                // мог выкинуть код). "Сверху" - это y = 0, "снизу" - y = screenHeight.
-                Vector2 DrawFromTop = Vector2(screenWidth / 2, 0);
-                Vector2 DrawFromCenter = Vector2(screenWidth / 2, screenHeight / 2);
-                Vector2 DrawFromBottom = Vector2(screenWidth / 2, screenHeight);
-
-                Vector2 DrawTo = Vector2((screenWidth - (screenWidth - PosNew.x)) + 5,
-                                         (screenHeight - PosNew.y - 10.0f));
-
-
-                if (ESPLine) {
-
-                    if (patches.setLinePosition == 0) {
-                        esp.DrawLine(color, width, DrawFromTop, DrawTo);
-                    }
-                    if (patches.setLinePosition == 1) {
-                        esp.DrawLine(color, width, DrawFromCenter, DrawTo);
-                    }
-                    if (patches.setLinePosition == 2) {
-                        esp.DrawLine(color, width, DrawFromBottom, DrawTo);
-                    }
-
-                }
-
-                if (ESPBox) {
-                    esp.DrawBox(color, width, rect);
-                }
-
-                // ----- Offset to Fix Esp line Problem of your Screen
-                /*
-                auto Screen_SetResolution = (void (*)(int, int, bool)) (getAbsoluteAddress("libil2cpp.so",0x123456));
-                Screen_SetResolution(screenWidth, screenHeight, true);
-                    */
-
-            } else {
-                // индекс не нужно корректировать: мы идём по копии списка
-                espManager->removeEnemyGivenObject(Player);
-            }
-        }
-
     }
-
 }
 
 extern "C"
@@ -158,89 +103,106 @@ Java_uk_lgl_modmenu_FloatingModMenuService_DrawOn(JNIEnv *env, jclass type, jobj
 
 }
 
-void *enemyPlayer = NULL;
+void (*old_Update)(void *enemy, void *method);
 
-void (*update)(void *player);
-
-void _update(void *player) {
-    // FIX: раньше при player == NULL всё равно вызывался tryAddEnemy(NULL) (проверялся
-    // enemyPlayer, а не player), а espManager мог быть ещё NULL.
-    if (player == NULL) {
-        return;
-    }
-    update(player);
-    enemyPlayer = player;
-    if (ESP && espManager != NULL) {
-        espManager->tryAddEnemy(player);
-    }
+void new_Update(void *enemy, void *method) {
+    old_Update(enemy, method);
+    if (ESP && enemy) trackEnemy(enemy);
 }
 
-/*
-void (*ondestroy)(void *player);
-void _ondestroy(void *player) {
-   if (player != NULL) {
-       ondestroy(player);
-     espManager->removeEnemyGivenObject(player);
-    }
-}
-*/
+void (*old_OnDestroy)(void *enemy, void *method);
 
+void new_OnDestroy(void *enemy, void *method) {
+    removeEnemy(enemy);
+    old_OnDestroy(enemy, method);
+}
+
+// we will run our hacks in a new thread so our while loop doesn't block process main thread
 void *hack_thread(void *) {
     ProcMap il2cppMap;
-    // FIX: раньше условие `!valid && mlovinit()` выходило из цикла, как только mlovinit()
-    // возвращал false (libGLESv2 не открылась) - даже если libil2cpp ещё не загружена.
     do {
-        il2cppMap = KittyMemory::getLibraryMap("libil2cpp.so");
+        il2cppMap = KittyMemory::getLibraryMap(targetLibName);
         sleep(1);
-    } while (!il2cppMap.isValid());
-    while (!mlovinit()) {
-        sleep(1);
-    }
-    // espManager теперь создаётся в lib_main() до старта потока (см. ниже)
+    } while (!il2cppMap.isValid() && mlovinit());
     setShader("_OFF");
     LogShaders();
     Wallhack();
 
+    LOGI(OBFUSCATE("pthread created"));
+
+    //Check if target lib is loaded
     do {
         sleep(1);
-    } while (!isLibraryLoaded(targetLibName)); //dont forget to change this, if you change your lib
+    } while (!isLibraryLoaded(targetLibName));
 
-    // Offset you want Target object of your Esp public class DestroyGameObject : MonoBehaviour private void Update() { }
-    // Offset берётся под текущую архитектуру (см. Offset:: в ESP/Hooks.h)
-    if (OffsetsReady()) {
-        MSHookFunction((void *) getAbsoluteAddress("libil2cpp.so", Offset::_update),
-                       (void *) &_update, (void **) &update);
+    //Anti-lib rename
+    /*
+    do {
+        sleep(1);
+    } while (!isLibraryLoaded("libYOURNAME.so"));*/
+
+    LOGI(OBFUSCATE("%s has been loaded"), (const char *) targetLibName);
+
+    if (!Offset::Ready) {
+        LOGI(OBFUSCATE("Offsets are empty for this ABI, ESP is not hooked"));
+        return NULL;
     }
 
-    // Offset to Fix the Crash Problem
-    // MSHookFunction((void *) getAbsoluteAddress("libil2cpp.so", 0x000000), (void *) &_ondestroy, (void **) &ondestroy);
+    void *update = (void *) getAbsoluteAddress("libil2cpp.so", Offset::EnemyUpdate);
+    void *destroy = (void *) getAbsoluteAddress("libil2cpp.so", Offset::EnemyDestroy);
+
+#if defined(__aarch64__)
+    A64HookFunction(update, (void *) &new_Update, (void **) &old_Update);
+    if (Offset::EnemyDestroy)
+        A64HookFunction(destroy, (void *) &new_OnDestroy, (void **) &old_OnDestroy);
+#else
+    MSHookFunction(update, (void *) &new_Update, (void **) &old_Update);
+    if (Offset::EnemyDestroy)
+        MSHookFunction(destroy, (void *) &new_OnDestroy, (void **) &old_OnDestroy);
+#endif
+    LOGI(OBFUSCATE("Done"));
 
     return NULL;
 }
 
+//JNI calls
 extern "C" {
+
+// Do not change or translate the first text unless you know what you are doing
+// Assigning feature numbers is optional. Without it, it will automatically count for you, starting from 0
+// Assigned feature numbers can be like any numbers 1,3,200,10... instead in order 0,1,2,3,4,5...
+// ButtonLink, Category, RichTextView and RichWebView is not counted. They can't have feature number assigned
+// Toggle, ButtonOnOff and Checkbox can be switched on by default, if you add True_. Example: CheckBox_True_The Check Box
+// To learn HTML, go to this page: https://www.w3schools.com/
+
 JNIEXPORT jobjectArray
 JNICALL
 Java_uk_lgl_modmenu_FloatingModMenuService_getFeatureList(JNIEnv *env, jobject context) {
     jobjectArray ret;
+
+    //Toasts added here so it's harder to remove it
+    MakeToast(env, context, OBFUSCATE("Modded by tojik_proof_93"), Toast::LENGTH_LONG);
+
     const char *features[] = {
-            OBFUSCATE("Collapse_Esp Menu"), //Not Counted
-            OBFUSCATE("1_CollapseAdd_Toggle_Enable Esp"), //1 Case
-            OBFUSCATE("2_CollapseAdd_Toggle_Esp Line"), //2 Case
-            OBFUSCATE("3_CollapseAdd_Toggle_Esp Box"), //3 Case
-            OBFUSCATE("4_CollapseAdd_RadioButton__Top,Center,Down"), //4 Case
-            OBFUSCATE("Collapse_Chams Menu"), //Not Counted
-            OBFUSCATE("5_CollapseAdd_CheckBox_Default Chams"), //5 Case
-            OBFUSCATE("6_CollapseAdd_CheckBox_Wireframe Chams"), //6 Case
-            OBFUSCATE("7_CollapseAdd_CheckBox_Glow Chams"), //7 Case
-            OBFUSCATE("8_CollapseAdd_CheckBox_Outline Chams"), //8 Case
-            OBFUSCATE("9_CollapseAdd_CheckBox_Rainbow Chams"), //9 Case
-            OBFUSCATE("10_CollapseAdd_SeekBar_Line Width_0_10"), //10 Case
-            OBFUSCATE("11_CollapseAdd_SeekBar_Color Red_0_255"), //11 Case
-            OBFUSCATE("12_CollapseAdd_SeekBar_Color Green_0_255"), //12 Case
-            OBFUSCATE("13_CollapseAdd_SeekBar_Color Blue_0_255"), //13 Case
-            OBFUSCATE("14_CollapseAdd_Spinner_Select Chams Shader_None (Default),Shader 1,Shader 2,Shader 3,Shader 4,Shader 5,Shader 6,Shader 7,Shader 8,Shader 9,Shader 10,Shader 11,Shader 12,Shader 13,Shader 14,Shader 15,Shader 16,Shader 17,Shader 18,Shader 19"),
-    };
+        OBFUSCATE("Collapse_Esp Menu"), //Not Counted
+                OBFUSCATE("1_CollapseAdd_Toggle_Enable Esp"), //1 Case
+                OBFUSCATE("2_CollapseAdd_Toggle_Esp Line"), //2 Case
+                OBFUSCATE("3_CollapseAdd_Toggle_Esp Box"), //3 Case
+                OBFUSCATE("4_CollapseAdd_RadioButton__Top,Center,Down"), //4 Case
+                OBFUSCATE("Collapse_Chams Menu"), //Not Counted
+                OBFUSCATE("5_CollapseAdd_CheckBox_Default Chams"), //5 Case
+                OBFUSCATE("6_CollapseAdd_CheckBox_Wireframe Chams"), //6 Case
+                OBFUSCATE("7_CollapseAdd_CheckBox_Glow Chams"), //7 Case
+                OBFUSCATE("8_CollapseAdd_CheckBox_Outline Chams"), //8 Case
+                OBFUSCATE("9_CollapseAdd_CheckBox_Rainbow Chams"), //9 Case
+                OBFUSCATE("10_CollapseAdd_SeekBar_Line Width_0_10"), //10 Case
+                OBFUSCATE("11_CollapseAdd_SeekBar_Color Red_0_255"), //11 Case
+                OBFUSCATE("12_CollapseAdd_SeekBar_Color Green_0_255"), //12 Case
+                OBFUSCATE("13_CollapseAdd_SeekBar_Color Blue_0_255"), //13 Case
+                OBFUSCATE("14_CollapseAdd_Spinner_Select Chams Shader_None (Default),Shader 1,Shader 2,Shader 3,Shader 4,Shader 5,Shader 6,Shader 7,Shader 8,Shader 9,Shader 10,Shader 11,Shader 12,Shader 13,Shader 14,Shader 15, Shader 16, Shader 17, Shader 18, Shader 19"),
+        };
+
+    //Now you dont have to manually update the number everytime;
     int Total_Feature = (sizeof features / sizeof features[0]);
     ret = (jobjectArray)
             env->NewObjectArray(Total_Feature, env->FindClass(OBFUSCATE("java/lang/String")),
@@ -248,6 +210,9 @@ Java_uk_lgl_modmenu_FloatingModMenuService_getFeatureList(JNIEnv *env, jobject c
 
     for (int i = 0; i < Total_Feature; i++)
         env->SetObjectArrayElement(ret, i, env->NewStringUTF(features[i]));
+
+    pthread_t ptid;
+    pthread_create(&ptid, NULL, antiLeech, NULL);
 
     return (ret);
 }
@@ -257,8 +222,13 @@ Java_uk_lgl_modmenu_Preferences_Changes(JNIEnv *env, jclass clazz, jobject obj,
                                         jint featNum, jstring featName, jint value,
                                         jboolean boolean, jstring str) {
 
-    switch (featNum) {
+    LOGD(OBFUSCATE("Feature name: %d - %s | Value: = %d | Bool: = %d | Text: = %s"), featNum,
+         env->GetStringUTFChars(featName, 0), value,
+         boolean, str != NULL ? env->GetStringUTFChars(str, 0) : "");
 
+    //BE CAREFUL NOT TO ACCIDENTLY REMOVE break;
+
+    switch (featNum) {
         case 1:
             ESP = boolean;
             break;
@@ -272,37 +242,42 @@ Java_uk_lgl_modmenu_Preferences_Changes(JNIEnv *env, jclass clazz, jobject obj,
             break;
 
         case 4:
-            patches.setLinePosition = value;
+            hexPatches.setLinePosition = value;
             break;
 
-        // FIX (cases 5-9): раньше Set*() вызывался только при включении (`if (chams) ...`),
-        // поэтому снятие галочки ничего не выключало - чамсы горели до перезапуска игры.
         case 5:
             chams = boolean;
-            SetWallhack(boolean);
+            if (chams) {
+                SetWallhack(boolean);
+            }
             break;
 
         case 6:
             wireframe = boolean;
-            SetWallhackW(boolean);
+            if (wireframe) {
+                SetWallhackW(boolean);
+            }
             break;
 
         case 7:
             glow = boolean;
-            SetWallhackG(boolean);
+            if (glow) {
+                SetWallhackG(boolean);
+            }
             break;
 
         case 8:
             outline = boolean;
-            SetWallhackO(boolean);
+            if (outline) {
+                SetWallhackO(boolean);
+            }
             break;
 
         case 9:
-            // FIX: Chams.h рисует радугу только если включены ОБА флага (enableRainbow &&
-            // enableRainbow1), а здесь ставился только Rainbow1 -> радуга не работала.
             rainbow = boolean;
-            SetRainbow(boolean);
-            SetRainbow1(boolean);
+            if (rainbow) {
+                SetRainbow1(boolean);
+            }
             break;
 
         case 10:
@@ -389,13 +364,20 @@ Java_uk_lgl_modmenu_Preferences_Changes(JNIEnv *env, jclass clazz, jobject obj,
 }
 }
 
+//No need to use JNI_OnLoad, since we don't use JNIEnv
+//We do this to hide OnLoad from disassembler
 __attribute__((constructor))
 void lib_main() {
-    // FIX: менеджер создаётся до запуска потока и до любых JNI-вызовов, поэтому UI-поток
-    // никогда не увидит недоконструированный объект.
-    espManager = new ESPManager();
+    // Create a new thread so it does not block the main thread, means the game would not freeze
     pthread_t ptid;
     pthread_create(&ptid, NULL, hack_thread, NULL);
 }
 
-// Check platinmods.com site for more info about esp making.
+/*
+JNIEXPORT jint JNICALL
+JNI_OnLoad(JavaVM *vm, void *reserved) {
+    JNIEnv *globalEnv;
+    vm->GetEnv((void **) &globalEnv, JNI_VERSION_1_6);
+    return JNI_VERSION_1_6;
+}
+ */

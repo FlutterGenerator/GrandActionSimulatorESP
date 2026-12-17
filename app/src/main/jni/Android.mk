@@ -5,7 +5,7 @@ include $(CLEAR_VARS)
 # Here is the name of your lib.
 # When you change the lib name, change also on System.loadLibrary("") under OnCreate method on StaticActivity.java
 # Both must have same name
-LOCAL_MODULE := MyLibName
+LOCAL_MODULE    := MyLibName
 
 # Code optimization
 # -std=c++17 is required to support AIDE app with NDK
@@ -30,8 +30,8 @@ LOCAL_SRC_FILES := Main.cpp \
 	KittyMemory/MemoryPatch.cpp \
     KittyMemory/MemoryBackup.cpp \
     KittyMemory/KittyUtils.cpp \
-    And64InlineHook/And64InlineHook.cpp
+	And64InlineHook/And64InlineHook.cpp \
 
-LOCAL_LDLIBS := -llog -landroid -lGLESv2
+LOCAL_LDLIBS := -llog -landroid -lGLESv2 -lEGL
 
 include $(BUILD_SHARED_LIBRARY)

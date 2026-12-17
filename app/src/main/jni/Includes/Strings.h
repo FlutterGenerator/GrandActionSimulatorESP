@@ -1,3 +1,5 @@
+#include <cstdint>
+
 DWORD getAbsoluteAddress(DWORD relativeAddr, const char *libraryName = "") {
     if (libBase == 0)
         libBase = findLibrary(libraryName);

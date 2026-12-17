@@ -1,7 +1,5 @@
 
 #include "Vector3.h"
-#include "../../../../../../../../AppData/Local/Android/Sdk/ndk/21.0.6113669/sources/cxx-stl/llvm-libc++/include/stdint.h"
-
 /*
 This struct can hold a native C# array. Credits to caoyin.
 
