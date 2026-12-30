@@ -41,7 +41,7 @@ NepEsp es;
 #include "ESP/Tracker.h"
 
 // 0 = тест без GL-хуков (chams). Когда найдёшь причину, верни 1
-#define ENABLE_CHAMS 0
+#define ENABLE_CHAMS 1
 
 
 Color color = Color::White();
