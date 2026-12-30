@@ -55,6 +55,7 @@ struct My_Patches {
 bool ESP, ESPLine, ESPBox;
 bool chams, wireframe, glow, outline, rainbow = false;
 float width = 1.0f;
+int espR = 0, espG = 0, espB = 0; // all 0 = white
 
 void DrawESP(NepEsp esp, int screenWidth, int screenHeight) {
     if (!ESP) return;
@@ -64,6 +65,8 @@ void DrawESP(NepEsp esp, int screenWidth, int screenHeight) {
     pthread_mutex_lock(&targetsLock);
     memcpy(copy, targets, sizeof(copy));
     pthread_mutex_unlock(&targetsLock);
+
+    color = (espR || espG || espB) ? Color(espR, espG, espB) : Color::White();
 
     long long now = nowMs();
     for (int i = 0; i < MAX_TARGETS; i++) {
@@ -247,53 +250,48 @@ Java_uk_lgl_modmenu_Preferences_Changes(JNIEnv *env, jclass clazz, jobject obj,
 
         case 5:
             chams = boolean;
-            if (chams) {
-                SetWallhack(boolean);
-            }
+            SetWallhack(boolean);
             break;
 
         case 6:
             wireframe = boolean;
-            if (wireframe) {
-                SetWallhackW(boolean);
-            }
+            SetWallhackW(boolean);
             break;
 
         case 7:
             glow = boolean;
-            if (glow) {
-                SetWallhackG(boolean);
-            }
+            SetWallhackG(boolean);
             break;
 
         case 8:
             outline = boolean;
-            if (outline) {
-                SetWallhackO(boolean);
-            }
+            SetWallhackO(boolean);
             break;
 
         case 9:
             rainbow = boolean;
-            if (rainbow) {
-                SetRainbow1(boolean);
-            }
+            SetRainbow(boolean);
+            SetRainbow1(boolean);
             break;
 
         case 10:
             SetW(value);
+            width = value > 0 ? (float) value : 1.0f;
             break;
 
         case 11:
             SetR(value);
+            espR = value;
             break;
 
         case 12:
             SetG(value);
+            espG = value;
             break;
 
         case 13:
             SetB(value);
+            espB = value;
             break;
 
         case 14:
