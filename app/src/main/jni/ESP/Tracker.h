@@ -24,7 +24,7 @@ namespace Offset {
     const uintptr_t ScreenWidth   = 0x3594A34; // offset: Screen.get_width
     const uintptr_t ScreenHeight  = 0x3594A74; // offset: Screen.get_height
     const uintptr_t EnemyUpdate   = 0x13BBB14; // offset: App.Agents.EnemyAgent Update
-    const uintptr_t EnemyDestroy  = 0x13BB5FC; // offset: App.Agents.EnemyAgent OnDestroy
+    const uintptr_t EnemyDestroy  = 0x0; // offset: App.Agents.EnemyAgent OnDestroy
 #endif
 
     // false until every required offset is filled (OnDestroy is optional)
