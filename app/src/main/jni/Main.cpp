@@ -40,6 +40,9 @@ NepEsp es;
 #include "Includes/Macros.h"
 #include "ESP/Tracker.h"
 
+// 0 = тест без GL-хуков (chams). Когда найдёшь причину, верни 1
+#define ENABLE_CHAMS 0
+
 
 Color color = Color::White();
 
@@ -126,10 +129,15 @@ void *hack_thread(void *) {
     do {
         il2cppMap = KittyMemory::getLibraryMap(targetLibName);
         sleep(1);
-    } while (!il2cppMap.isValid() && mlovinit());
+    } while (!il2cppMap.isValid());
     setShader("_OFF");
-    LogShaders();
-    Wallhack();
+#if ENABLE_CHAMS
+    // раньше mlovinit() мог вообще не вызываться, и handle оставался NULL
+    if (mlovinit()) {
+        LogShaders();
+        if (old_glGetUniformLocation) Wallhack();
+    }
+#endif
 
     LOGI(OBFUSCATE("pthread created"));
 
