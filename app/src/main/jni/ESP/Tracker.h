@@ -63,23 +63,31 @@ void trackEnemy(void *enemy) {
     auto getW = (int (*)(void *)) (base + Offset::ScreenWidth);
     auto getH = (int (*)(void *)) (base + Offset::ScreenHeight);
 
+    static int step = 0; // логируем только первые 3 вызова
+    bool log = step < 3;
+    if (log) { step++; LOGI("ESP 1: get camera"); }
     void *camera = getCamera(nullptr);
     // Camera.get_main can be null (no MainCamera tag), so fall back to Camera.get_current
     if (!camera && Offset::CameraCurrent) {
         auto getCurrent = (void *(*)(void *)) (base + Offset::CameraCurrent);
         camera = getCurrent(nullptr);
     }
+    if (log) LOGI("ESP 2: get_transform, camera=%p", camera);
     void *transform = getTransform(enemy, nullptr);
     if (!camera || !transform) return;
 
+    if (log) LOGI("ESP 3: get_position, transform=%p", transform);
     V3 feet = getPosition(transform, nullptr);
     V3 head = feet;
     head.y += 1.8f;
 
+    if (log) LOGI("ESP 4: WorldToScreenPoint");
     V3 a = toScreen(camera, feet, nullptr);
     V3 b = toScreen(camera, head, nullptr);
     Target t = {enemy, a.x, a.y, b.y, (float) getW(nullptr), (float) getH(nullptr),
                 nowMs(), a.z > 0.5f && b.z > 0.5f};
+
+    if (log) LOGI("ESP 5: ok");
 
     pthread_mutex_lock(&targetsLock);
     int slot = -1;
