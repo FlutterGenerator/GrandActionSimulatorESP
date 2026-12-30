@@ -6,25 +6,25 @@
 // com.hgamesart.crimedriver. Offsets are for this game build only.
 namespace Offset {
 #if defined(__aarch64__) // 64 bit
-    const uintptr_t CameraMain    = 0x3B85ABC; // Camera.get_main
-    const uintptr_t CameraCurrent = 0x3B85AE4; // Camera.get_current (fallback, optional)
-    const uintptr_t WorldToScreen = 0x3B857D4;
-    const uintptr_t GetTransform  = 0x3BC443C;
-    const uintptr_t GetPosition   = 0x3BD2BA4;
-    const uintptr_t ScreenWidth   = 0x3B8FEF0;
-    const uintptr_t ScreenHeight  = 0x3B8FF18;
-    const uintptr_t EnemyUpdate   = 0x1F24A48; // App.Agents.EnemyAgent Update
-    const uintptr_t EnemyDestroy  = 0x0; // App.Agents.EnemyAgent OnDestroy
-#else // 32 bit: put the armeabi-v7a RVAs here
-    const uintptr_t CameraMain    = 0x0;
-    const uintptr_t CameraCurrent = 0x0;
-    const uintptr_t WorldToScreen = 0x0;
-    const uintptr_t GetTransform  = 0x0;
-    const uintptr_t GetPosition   = 0x0;
-    const uintptr_t ScreenWidth   = 0x0;
-    const uintptr_t ScreenHeight  = 0x0;
-    const uintptr_t EnemyUpdate   = 0x0; // App.Agents.EnemyAgent Update
-    const uintptr_t EnemyDestroy  = 0x0; // App.Agents.EnemyAgent OnDestroy
+    const uintptr_t CameraMain    = 0x3B85ABC; // offset: Camera.get_main
+    const uintptr_t CameraCurrent = 0x3B85AE4; // offset: Camera.get_current (fallback, optional)
+    const uintptr_t WorldToScreen = 0x3B857D4; // offset: Camera.WorldToScreenPoint
+    const uintptr_t GetTransform  = 0x3BC443C; // offset: Component.get_transform
+    const uintptr_t GetPosition   = 0x3BD2BA4; // offset: Transform.get_position
+    const uintptr_t ScreenWidth   = 0x3B8FEF0; // offset: Screen.get_width
+    const uintptr_t ScreenHeight  = 0x3B8FF18; // offset: Screen.get_height
+    const uintptr_t EnemyUpdate   = 0x1F24A48; // offset: App.Agents.EnemyAgent Update
+    const uintptr_t EnemyDestroy  = 0x0; // offset: App.Agents.EnemyAgent OnDestroy
+#else // 32 bit: armeabi-v7a RVAs
+    const uintptr_t CameraMain    = 0x3587EBC; // offset: Camera.get_main
+    const uintptr_t CameraCurrent = 0x3587EFC; // offset: Camera.get_current (fallback, optional)
+    const uintptr_t WorldToScreen = 0x35879F8; // offset: Camera.WorldToScreenPoint
+    const uintptr_t GetTransform  = 0x35D4E6C; // offset: Component.get_transform
+    const uintptr_t GetPosition   = 0x35E71E0; // offset: Transform.get_position
+    const uintptr_t ScreenWidth   = 0x3594A34; // offset: Screen.get_width
+    const uintptr_t ScreenHeight  = 0x3594A74; // offset: Screen.get_height
+    const uintptr_t EnemyUpdate   = 0x13BBB14; // offset: App.Agents.EnemyAgent Update
+    const uintptr_t EnemyDestroy  = 0x13BB5FC; // offset: App.Agents.EnemyAgent OnDestroy
 #endif
 
     // false until every required offset is filled (OnDestroy is optional)
